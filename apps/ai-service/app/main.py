@@ -1,3 +1,4 @@
+import hmac
 import io
 import logging
 import os
@@ -25,7 +26,7 @@ def require_service_key(
     value: Annotated[str | None, Header(alias="X-AI-Service-Key")] = None,
 ) -> None:
     expected = os.getenv("AI_SERVICE_KEY")
-    if not expected or not value or value != expected:
+    if not expected or not value or not hmac.compare_digest(value, expected):
         raise HTTPException(status_code=401, detail="Invalid internal service credentials")
 
 
@@ -54,11 +55,11 @@ def _db_connection():
     return connect(database_url, row_factory=dict_row)
 
 
-def _embed(text: str) -> list[float]:
+def _embed(text: str, task_type: str = "RETRIEVAL_QUERY") -> list[float]:
     result = _client().models.embed_content(
         model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
         contents=text,
-        config=types.EmbedContentConfig(task_type="RETRIEVAL_QUERY"),
+        config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=1536),
     )
     if not result.embeddings or not result.embeddings[0].values:
         raise RuntimeError("Embedding provider returned no vector")
@@ -120,19 +121,15 @@ async def ingest_document(document_id: str, user_id: str, file: UploadFile = Fil
                     raise HTTPException(status_code=404, detail="Document not found")
                 cursor.execute('DELETE FROM "DocumentChunk" WHERE "documentId" = %s', (document_id,))
                 for page_number, text in chunks:
-                    vector = client.models.embed_content(
-                        model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
-                        contents=text,
-                        config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT"),
-                    ).embeddings[0].values
+                    vector = _embed(text, task_type="RETRIEVAL_DOCUMENT")
                     cursor.execute(
                         'INSERT INTO "DocumentChunk" (id, "documentId", "userId", "pageNumber", content, embedding) '
                         'VALUES (gen_random_uuid()::text, %s, %s, %s, %s, %s::vector)',
                         (document_id, user_id, page_number, text, str(vector)),
                     )
                 cursor.execute(
-                    'UPDATE "Document" SET status = %s, "updatedAt" = NOW() WHERE id = %s AND "userId" = %s',
-                    ("COMPLETED", document_id, user_id),
+                    'UPDATE "Document" SET status = %s, "pageCount" = %s, "chunkCount" = %s, failure = NULL, "updatedAt" = NOW() WHERE id = %s AND "userId" = %s',
+                    ("COMPLETED", len(pages), len(chunks), document_id, user_id),
                 )
         return {"document_id": document_id, "status": "COMPLETED", "chunks": len(chunks)}
     except HTTPException:
