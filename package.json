@@ -1,0 +1,16 @@
+{
+  "name": "ai-knowledge-assistant",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev -w @knowledge-assistant/api",
+    "dev:web": "npm run dev -w @knowledge-assistant/web",
+    "build": "npm run build -w @knowledge-assistant/api && npm run build -w @knowledge-assistant/web",
+    "test": "npm run test -w @knowledge-assistant/api && npm run test -w @knowledge-assistant/web",
+    "db:generate": "npm run prisma:generate -w @knowledge-assistant/api",
+    "db:migrate": "npm run prisma:migrate -w @knowledge-assistant/api"
+  }
+}

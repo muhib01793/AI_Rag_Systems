@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+.venv/
+*.py[cod]
+apps/api/prisma/*.db
+uploads/
+.idea/
+.vscode/*
+!.vscode/extensions.json

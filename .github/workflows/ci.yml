@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**", "fix/**"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+        env:
+          DATABASE_URL: postgresql://rag:rag_local_only@localhost:5432/knowledge_assistant?schema=public
+      - run: npm run build
+      - name: Check Python syntax
+        run: python -m compileall -q apps/ai-service/app
