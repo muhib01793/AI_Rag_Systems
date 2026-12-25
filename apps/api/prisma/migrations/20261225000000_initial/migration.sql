@@ -41,7 +41,7 @@ CREATE TABLE "DocumentChunk" (
     "userId" TEXT NOT NULL,
     "pageNumber" INTEGER,
     "content" TEXT NOT NULL,
-    "embedding" vector(3072) NOT NULL,
+    "embedding" vector(1536) NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "DocumentChunk_pkey" PRIMARY KEY ("id")
 );

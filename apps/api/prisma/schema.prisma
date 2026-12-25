@@ -19,61 +19,136 @@ enum MessageRole {
   ASSISTANT
 }
 
+enum IngestionJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 model User {
-  id           String         @id @default(cuid())
-  email        String         @unique
-  passwordHash String
-  name         String
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  documents    Document[]
-  chunks       DocumentChunk[]
-  conversations Conversation[]
-  refreshTokens RefreshToken[]
+  id                  String               @id @default(cuid())
+  email               String               @unique
+  passwordHash        String
+  name                String
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  documents           Document[]
+  chunks              DocumentChunk[]
+  conversations       Conversation[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  collections         Collection[]
+  ingestionJobs       IngestionJob[]
+  auditLogs           AuditLog[]
+  usageRecords        UsageRecord[]
 }
 
 model RefreshToken {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
   userId    String
+  userAgent String?
+  ipAddress String?
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
 }
 
 model Document {
-  id          String         @id @default(cuid())
-  userId      String
-  name        String
-  mimeType    String
-  sizeBytes   Int
-  storageKey  String?
-  status      DocumentStatus @default(QUEUED)
-  failure     String?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chunks      DocumentChunk[]
+  id            String               @id @default(cuid())
+  userId        String
+  name          String
+  mimeType      String
+  sizeBytes     Int
+  storageKey    String?
+  pageCount     Int?
+  chunkCount    Int                  @default(0)
+  status        DocumentStatus       @default(QUEUED)
+  failure       String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks        DocumentChunk[]
+  collections   CollectionDocument[]
+  ingestionJobs IngestionJob[]
 
   @@index([userId, createdAt])
   @@index([userId, status])
 }
 
 model DocumentChunk {
-  id         String   @id
+  id         String                      @id
   documentId String
   userId     String
   pageNumber Int?
   content    String
-  embedding  Unsupported("vector(3072)")
-  createdAt  DateTime @default(now())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  embedding  Unsupported("vector(1536)")
+  createdAt  DateTime                    @default(now())
+  user       User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document   Document                    @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@index([userId, documentId])
+}
+
+model Collection {
+  id          String               @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents   CollectionDocument[]
+
+  @@unique([userId, name])
+  @@index([userId, updatedAt])
+}
+
+model CollectionDocument {
+  collectionId String
+  documentId   String
+  addedAt      DateTime   @default(now())
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  document     Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, documentId])
+  @@index([documentId])
+}
+
+model IngestionJob {
+  id          String             @id @default(cuid())
+  documentId  String
+  userId      String
+  bullJobId   String?
+  status      IngestionJobStatus @default(QUEUED)
+  attempts    Int                @default(0)
+  maxAttempts Int                @default(3)
+  error       String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  document    Document           @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+  @@index([userId, status])
 }
 
 model Conversation {
@@ -89,13 +164,41 @@ model Conversation {
 }
 
 model Message {
-  id             String      @id @default(cuid())
+  id             String       @id @default(cuid())
   conversationId String
   role           MessageRole
   content        String
   citations      Json?
-  createdAt      DateTime    @default(now())
+  createdAt      DateTime     @default(now())
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String
+  action       String
+  resourceType String
+  resourceId   String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model UsageRecord {
+  id            String   @id @default(cuid())
+  userId        String
+  eventType     String
+  tokensInput   Int      @default(0)
+  tokensOutput  Int      @default(0)
+  documentCount Int      @default(0)
+  metadata      Json?
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, eventType])
 }
